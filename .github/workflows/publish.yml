@@ -103,8 +103,14 @@ jobs:
     # carries no version guarantee for any of them, so they are installed here
     # rather than assumed; the Python packages themselves come from the venv
     # that `make pdf` builds.
+    #
+    # The runner image preconfigures Microsoft's package repository, which
+    # nothing here needs; when it is unavailable (it answered 403 for Ubuntu
+    # 26.04) `apt-get update` fails the job, so drop it first.
     - name: Install the PDF toolchain
       run: |
+        grep -rlZ 'packages\.microsoft\.com' /etc/apt/sources.list.d/ \
+          | xargs -0 -r sudo rm -f
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends \
           libpango-1.0-0 libpangoft2-1.0-0 poppler-utils python3-venv
