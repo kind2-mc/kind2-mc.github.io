@@ -2,13 +2,13 @@ name: Publish the Website
 
 # Published with "Deploy using GitHub Actions", so a deployment replaces the
 # site wholesale rather than adding to it: every run has to assemble everything
-# that is served. Two of the four pieces are in this repository — the static
-# pages, and the documentation of each released version — the third, the
-# documentation of Kind 2's main branch, is rebuilt from its sources on every
-# run, and the fourth, the user documentation of the releases before v4.0.0, is
-# downloaded as an archive. Serving from kind2-mc.github.io rather than from a
-# project site is what keeps the documentation at /docs/... instead of
-# /kind2/docs/...
+# that is served. Two of the pieces are in this repository: the static pages,
+# and the documentation of each released version. The documentation of Kind 2's
+# main branch is rebuilt from its sources on every run, and the schemas of
+# Kind 2's output formats are copied from the same checkout. The user
+# documentation of the releases before v4.0.0 is downloaded as an archive.
+# Serving from kind2-mc.github.io rather than from a project site is what keeps
+# the documentation at /docs/... instead of /kind2/docs/...
 on:
   push:
     branches:
@@ -158,6 +158,19 @@ jobs:
         path: docs
         retention-days: 1
 
+    # The schemas of Kind 2's output formats are served from /schemas/, so that
+    # their URLs stay put while the sources move on; they are whatever main has
+    # now, which is why only main's copy is published. Named apart from docs-*
+    # so that assembling the documentation does not pick them up.
+    - name: Upload the output schemas
+      if: matrix.version == 'main'
+      uses: actions/upload-artifact@v7
+      with:
+        name: schemas
+        path: schemas
+        if-no-files-found: error
+        retention-days: 1
+
   archive-release-docs:
     if: needs.select-versions.outputs.release != ''
     needs: [select-versions, build-docs]
@@ -223,6 +236,12 @@ jobs:
         pattern: docs-*
         merge-multiple: true
         path: _site/docs
+
+    - name: Add the output schemas
+      uses: actions/download-artifact@v8
+      with:
+        name: schemas
+        path: _site/schemas
 
     # The user documentation of the releases before v4.0.0, built with Sphinx,
     # is kept out of this repository so that its history does not carry it. It
