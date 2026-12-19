@@ -2,11 +2,13 @@ name: Publish the Website
 
 # Published with "Deploy using GitHub Actions", so a deployment replaces the
 # site wholesale rather than adding to it: every run has to assemble everything
-# that is served. Two of the three pieces are in this repository — the static
-# pages, and the documentation of each released version — and the third, the
+# that is served. Two of the four pieces are in this repository — the static
+# pages, and the documentation of each released version — the third, the
 # documentation of Kind 2's main branch, is rebuilt from its sources on every
-# run. Serving from kind2-mc.github.io rather than from a project site is what
-# keeps the documentation at /docs/... instead of /kind2/docs/...
+# run, and the fourth, the user documentation of the releases before v4.0.0, is
+# downloaded as an archive. Serving from kind2-mc.github.io rather than from a
+# project site is what keeps the documentation at /docs/... instead of
+# /kind2/docs/...
 on:
   push:
     branches:
@@ -201,6 +203,10 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    env:
+      USER_DOCS_URL: https://clc-web.cs.uiowa.edu/kind2/kind2_user_docs.tar.xz
+      USER_DOCS_SHA256: 9ecc1e37f306fd0e9309d38f5f4b352b031e78596758c9c18f3efa76d33c817e
+
     steps:
     - name: Check out the static pages and the archived documentation
       uses: actions/checkout@v6
@@ -217,6 +223,50 @@ jobs:
         pattern: docs-*
         merge-multiple: true
         path: _site/docs
+
+    # The user documentation of the releases before v4.0.0, built with Sphinx,
+    # is kept out of this repository so that its history does not carry it. It
+    # is fetched as an archive and unpacked as /kind2_user_docs/<version>/,
+    # where the old site served it. The checksum pins the exact archive that
+    # was reviewed: a changed archive fails the run instead of going live, and
+    # publishing a new one means updating USER_DOCS_SHA256. Caching it under
+    # that checksum keeps deployments working while the host is unreachable.
+    #
+    # The host being unreachable with nothing cached must not hold back the
+    # rest of the site, so that run deploys without /kind2_user_docs, with a
+    # warning, and the next run that reaches the host puts it back.
+    - name: Restore the archived user documentation from the cache
+      id: user-docs-cache
+      uses: actions/cache@v6
+      with:
+        path: user-docs-archive
+        key: kind2-user-docs-${{ env.USER_DOCS_SHA256 }}
+
+    # Downloaded beside the directory the cache saves, and moved into it only
+    # once complete: a failed download must leave the directory absent, or the
+    # cache would store it empty under the checksum's key and every later run
+    # would take that for a hit.
+    - name: Download the archived user documentation
+      if: steps.user-docs-cache.outputs.cache-hit != 'true'
+      run: |
+        if curl -fsSL --retry 3 -o "$RUNNER_TEMP/kind2_user_docs.tar.xz" \
+             "$USER_DOCS_URL"; then
+          mkdir user-docs-archive
+          mv "$RUNNER_TEMP/kind2_user_docs.tar.xz" user-docs-archive/
+        else
+          echo "::warning::Could not download $USER_DOCS_URL, and it is not" \
+               "cached: this deployment does not include /kind2_user_docs."
+        fi
+
+    # Checked on a cache hit too: it costs nothing and it is what makes the
+    # cache key a promise about the content rather than just a name.
+    - name: Add the archived user documentation
+      if: hashFiles('user-docs-archive/kind2_user_docs.tar.xz') != ''
+      run: |
+        echo "$USER_DOCS_SHA256  user-docs-archive/kind2_user_docs.tar.xz" \
+          | sha256sum --check --strict
+        tar -xJf user-docs-archive/kind2_user_docs.tar.xz -C _site
+        test -d _site/kind2_user_docs
 
     - name: Upload the site
       uses: actions/upload-pages-artifact@v5

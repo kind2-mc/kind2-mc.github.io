@@ -6,3 +6,6 @@
 
 # Log files
 *.log
+
+# Pre-v4.0.0 user docs: served from an archive the publish workflow downloads
+/kind2_user_docs/
